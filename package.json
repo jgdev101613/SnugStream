@@ -1,0 +1,14 @@
+{
+  "name": "snugstream",
+  "private": true,
+  "scripts": {
+    "install:all": "npm i && npm i --prefix server && npm i --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "npm run build && npm start --prefix server",
+    "serve": "npm start --prefix server",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "format": "prettier --write \"client/src/**/*.{js,jsx,css}\" \"server/src/**/*.js\""
+  },
+  "devDependencies": { "prettier": "^3.3.0" }
+}

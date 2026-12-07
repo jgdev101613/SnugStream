@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+:root{--bg:#fff;--fg:#141414;--mut:#6b7280;--card:#f1f1f3;--line:#e2e2e6;--brand:#8b5cf6}
+.dark{--bg:#111013;--fg:#fff;--mut:#a1a1aa;--card:#1b1a1f;--line:#2e2c35}
+@theme inline{--color-bg:var(--bg);--color-fg:var(--fg);--color-mut:var(--mut);--color-card:var(--card);--color-line:var(--line);--color-brand:var(--brand)}
+@layer base{*{scrollbar-width:thin;scrollbar-color:var(--brand) transparent}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:var(--brand);border-radius:9px}::-webkit-scrollbar-track{background:transparent}
+button,a{cursor:pointer}body{background:var(--bg);color:var(--fg);font-family:Poppins,system-ui,sans-serif;overflow-x:hidden}}
+@keyframes fade{from{opacity:0}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(26px)}}
+@keyframes kenburns{to{transform:scale(1.14) translate(-1.5%,-1%)}}
+@keyframes floatUp{from{opacity:1;transform:translateY(0) scale(.8)}to{opacity:0;transform:translateY(-240px) scale(1.6)}}
+@keyframes bob{50%{transform:translateY(-8px)}}
+@keyframes pop{from{opacity:0;transform:scale(.9)}}
+.ticket{border-radius:22px;-webkit-mask:radial-gradient(15px at 15rem 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(15px at 15rem 100%,#0000 97%,#000) bottom/100% 51% no-repeat;mask:radial-gradient(15px at 15rem 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(15px at 15rem 100%,#0000 97%,#000) bottom/100% 51% no-repeat}
+@media(max-width:767px){.ticket{-webkit-mask:none;mask:none}}
+html,body{max-width:100%;overflow-x:clip}
+html{font-size:clamp(16px,.84vw,34px)}
+:focus-visible{outline:3px solid var(--brand);outline-offset:3px;border-radius:6px}
+.tv{font-size:20px}
+.tv :focus-visible{outline:5px solid #fff;outline-offset:4px;box-shadow:0 0 0 9px var(--brand)}
+@keyframes fall{to{transform:translateY(115vh)}}
+@keyframes twinkle{50%{opacity:.3}}
+/* Seasonal themes (admin-controlled). Same design language, shifted palette. */
+html[data-season=dry]{--brand:#d97706;--color-violet-200:#fde68a;--color-violet-300:#fcd34d;--color-violet-500:#f59e0b;--color-violet-600:#d97706;--color-fuchsia-400:#fdba74;--color-fuchsia-500:#fb923c;--color-fuchsia-600:#ea580c}
+html.dark[data-season=dry]{--bg:#15110c;--card:#211a12;--line:#372c1e}
+html[data-season=dry]:not(.dark){--bg:#fffaf0;--card:#fdf1dc;--line:#f0dcb8}
+html[data-season=dry] body{background-image:radial-gradient(60% 40% at 92% -8%,rgba(251,191,36,.14),transparent)}
+html[data-season=rainy]{--brand:#0891b2;--color-violet-200:#bae6fd;--color-violet-300:#7dd3fc;--color-violet-500:#0ea5e9;--color-violet-600:#0284c7;--color-fuchsia-400:#5eead4;--color-fuchsia-500:#2dd4bf;--color-fuchsia-600:#0d9488}
+html.dark[data-season=rainy]{--bg:#0c1218;--card:#141e27;--line:#233241}
+html[data-season=rainy]:not(.dark){--bg:#f0f8ff;--card:#e3f0fa;--line:#c9dff0}
+html[data-season=rainy] body{background-image:radial-gradient(60% 40% at 8% -8%,rgba(56,189,248,.14),transparent)}

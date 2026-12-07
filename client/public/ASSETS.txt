@@ -1,0 +1,5 @@
+Put your images in THIS folder (client/public), then run `npm start` again:
+  logo.png        - wordmark/logo for nav bar, login and profile screens (transparent PNG)
+  icon-512.png    - your 512x512 logo: PWA install icon, favicon, Apple touch icon
+  background.jpg  - login + "Who's checking in?" background (1920x1080)
+(banner.jpg is no longer used: the splash screen was removed.)
