@@ -10,5 +10,10 @@
     "dev:client": "npm run dev --prefix client",
     "format": "prettier --write \"client/src/**/*.{js,jsx,css}\" \"server/src/**/*.js\""
   },
-  "devDependencies": { "prettier": "^3.3.0" }
+  "devDependencies": {
+    "prettier": "^3.3.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  }
 }

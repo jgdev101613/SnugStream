@@ -41,8 +41,6 @@ A live **16:9 preview** uses your movie's artwork and the *same proportional sca
 - **Position:** From-bottom %, Horizontal offset %, Delay (seconds; shifts sync earlier/later).
 - **Reset everything** restores defaults. The same editor is available in the player (CC → Style).
 
-### Streaming region
-Selects whose country's "Where to watch" data is shown on movie pages. Defaults to the admin's region.
 
 ---
 
@@ -51,7 +49,6 @@ Admin only (the shield item in the nav; a **red dot** appears when there is acti
 
 ### Web configuration
 - **Allow access outside the local network** (switch): *On* = any IP may connect (needed for Tailscale/WAN). *Off* = only loopback and private LAN addresses (10.x, 192.168.x, 172.16-31.x) are accepted; others get `403`. Applies to HTTP and WebSocket.
-- **Default streaming region:** used for "Where to watch" when a user hasn't chosen one.
 
 ### Seasonal theme
 Admin-controlled for everyone (stored in the public `settings` document; changing it is admin-only and logged as `theme`).
@@ -111,7 +108,7 @@ Full-screen featured carousel (poster thumbnails at the bottom right show where 
 Large centred field; searches titles, genres, cast and directors. **Filters:** Genre, Release year, *Top rated* (7.5+, sorted best first) and **Clear filters**. Empty state shows trending titles from your library.
 
 ### Movie page
-Details, global score ring, genres, *Watch trailer* (opens a **modal** with fullscreen and smooth close; trailers play from YouTube), *Add to My List* (category menu), *Play/Resume*, **Where to watch** (stream / free / ads / rent / buy by region, data from TMDB/JustWatch), cast, details grid, gallery with **full-screen lightbox** (arrows + keyboard), similar titles.
+Details, global score ring, genres, *Watch trailer* (opens a **modal** with fullscreen and smooth close; trailers play from YouTube), *Add to My List* (category menu), *Play/Resume*, data from TMDB/JustWatch), cast, details grid, gallery with **full-screen lightbox** (arrows + keyboard), similar titles.
 
 ### My List
 Dedicated page. Categories: **Favorites, Watch Later, Watching, Already Watched, Liked**. Change a title's category from the dropdown under its poster (no removal), remove with the trash button, filter by category/text, sort by recently added, title, rating or release year. The hero heart adds to Favorites.
@@ -149,3 +146,13 @@ Installable from the browser menu when served over HTTPS/localhost (manifest + s
 
 ### Navigation
 Desktop: top bar (icons collapse to icon-only on narrower screens), *Surprise me*, profile avatar; the Admin item shows a red dot for unseen activity. Mobile: a floating pill with **icons only** (Home, Search, Surprise, My List, profile). The profile button opens a bottom sheet (Requests, Settings, Admin, Switch profile) that **locks background scrolling** until closed. The *Add to My List* menu closes when you tap outside it or press Esc.
+
+### Subtitle sync and embedded tracks
+- **Embedded subtitles:** during a scan the server runs `ffprobe` and adds text-based subtitle tracks found **inside** MKV/MP4 files to the Tracks list (labelled "… (embedded)"). They are converted to WebVTT with `ffmpeg` the first time you select one (can take a few seconds to a minute for big files) and cached in `server/data/subcache`. Picture-based tracks (PGS/VobSub) can't be shown and are skipped. Needs `ffmpeg` and `ffprobe` on the server's PATH; press **Scan libraries** once to detect tracks in existing movies. Embedded tracks can't be deleted. By default the first *external* subtitle file is switched on; embedded tracks are chosen manually.
+- **Subtitle sync:** CC → Tracks → *Subtitle sync* shows the current offset with −0.5 / −0.1 / +0.1 / +0.5 s buttons and Reset (− = subtitles appear earlier, + = later). Keyboard: `[` `]` = 0.1 s, `{` `}` = 0.5 s (with an on-screen confirmation). The offset is remembered per movie in the browser.
+
+### Movie page layout notes
+Buttons (Play, Watch together, My List, Watch trailer) form a 2-column grid on phones and a row on larger screens. The *My List* menu sits above the sections below it and closes when you tap outside. Cast and gallery scroll/flow inside the viewport (cast scrolls horizontally; gallery is a 2/3/4-column grid of 16:9 tiles that opens the full-screen viewer).
+
+### Footer
+A small footer on every page: © year, "Created by JGDEV" and the required TMDB attribution. Edit `client/src/components/Footer.jsx`.

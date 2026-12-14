@@ -12,10 +12,10 @@ A self-hosted streaming server with a Netflix-style interface for your own movie
 ## Features
 - Responsive UI for phones, tablets, desktop and TV (Android TV / D-pad), installable as a PWA
 - Admin-created accounts with permissions; up to 4 passwordless profiles per account (DiceBear avatars)
-- Library scanner with English TMDB metadata, cast, gallery, trailers, and "where to watch" per country
+- Library scanner with English TMDB metadata, cast, gallery and trailers
 - Metadata and artwork saved **inside each movie folder** (`.snugstream/`)
 - Player: resume, quality switching (live transcode), speed, PiP, audio tracks (where supported), shortcuts, touch gestures
-- Subtitles: auto-load from the folder, download from OpenSubtitles, delete, 35-option style editor with true-scale preview
+- Subtitles: external files **and tracks embedded in MKV/MP4**, download from OpenSubtitles, delete, timing sync (delay/advance, per movie), 35-option style editor with true-scale preview
 - Watch Together: private/public rooms, kick members, per-member permissions, reactions
 - My List with categories; movie requests with per-profile voting and an "Uploaded" tab
 - Admin: users, libraries, network switch, transcoding, seasonal themes, activity log, and a **Database page** (backup, optimize, export, read/write/delete rows)
@@ -36,7 +36,7 @@ Put your branding in `client/public/` (`logo.png`, `icon-512.png`, `background.j
 | Node.js | **20.19+** (or 22.12+): Vite 7 requirement |
 | Package manager | npm |
 | Database | **SQLite** via `better-sqlite3` (a single file, no server). Installed automatically; needs a prebuilt binary or a C++ toolchain for your platform. |
-| ffmpeg | Optional: quality switching/transcoding + hardware detection |
+| ffmpeg (+ ffprobe) | Optional: quality switching/transcoding, hardware detection, and **embedded subtitles** (MKV/MP4) |
 | API keys | Optional: TMDB (metadata), OpenSubtitles (online subtitles) |
 
 ## Configuration
@@ -45,7 +45,7 @@ Environment variables (`server/.env`, all read in `server/src/config.js`):
 | Variable | Default | Description |
 |---|---|---|
 | `ADMIN_USER`, `ADMIN_PASS` | empty | Creates the first admin at startup if no users exist (password ≥ 8 chars). Otherwise the first visit shows a setup form. |
-| `TMDB_KEY` | empty | TMDB v3 API key: posters, cast, trailers, "where to watch". |
+| `TMDB_KEY` | empty | TMDB v3 API key: posters, cast, trailers. |
 | `OS_KEY` | empty | OpenSubtitles.com API key for subtitle search/download. |
 | `DATA_DIR` | `server/data` | Caches, artwork fallback, `backups/`. |
 | `DB_PATH` | `<DATA_DIR>/snugstream.db` | SQLite database file. |
@@ -145,3 +145,11 @@ All routes are under `/api`, JSON, `Authorization: Bearer <jwt>` (media/image UR
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+
+## TV shows
+
+Put shows in a library folder as `Series name / Season 1 / episode files` (mp4, mkv, …). Episodes are recognised by a season folder
+(`Season 1`, `S01`, `1`, `Specials`) or by `S01E02` / `1x02` in the file name. The home screen lists only the series; open one to see
+its seasons and episodes in horizontal rows. With a TMDB key, descriptions, episode names and thumbnails are filled in automatically.
+Run **Admin → Libraries → Scan** after adding or reorganising files. Movies keep working as before (`Movie (2010)/movie.mkv`).

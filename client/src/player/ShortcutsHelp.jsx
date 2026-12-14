@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { cb } from '../lib/classes';
 
 /** Keyboard + touch shortcut cheat-sheet (press ? in the player). Keep in sync with the key map in Player.jsx. */
-const KEYS = [['Space / K', 'Play · pause'], ['← → / J L', 'Seek 10 s'], ['0–9', 'Jump to 0–90%'], ['↑ ↓', 'Volume'], ['M', 'Mute'], ['F', 'Fullscreen'], ['C', 'Subtitles'], ['P', 'Picture-in-picture'], ['< >', 'Slower · faster'], ['Home / End', 'Start · end'], ['?', 'This help'], ['Esc', 'Close player']];
+const KEYS = [['Space / K', 'Play · pause'], ['← → / J L', 'Seek 10 s'], ['0–9', 'Jump to 0–90%'], ['↑ ↓', 'Volume'], ['M', 'Mute'], ['F', 'Fullscreen'], ['C', 'Subtitles'], ['P', 'Picture-in-picture'], ['< >', 'Slower · faster'], ['B', 'Audio boost (100 → 150 → 200 → 300%)'], ['[ ]  ·  { }', 'Subtitle sync 0.1 s · 0.5 s'], ['Home / End', 'Start · end'], ['?', 'This help'], ['Esc', 'Close player']];
 
 export function ShortcutsHelp({ onClose }) {
   return (

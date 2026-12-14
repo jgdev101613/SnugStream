@@ -20,7 +20,7 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(security);
-  app.use(compression());
+  app.use(compression({ filter: (req, res) => (req.path.startsWith('/api/stream') ? false : compression.filter(req, res)) })); // never gzip video
   app.use(express.json({ limit: '20kb' }));
   app.use(networkGuard); // honours Admin → "Allow access outside the local network"
 

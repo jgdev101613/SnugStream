@@ -12,7 +12,7 @@ export const SPEC={size:['Size','r',12,80,1],weight:['Weight','r',300,900,100],c
  bg:['Colour','c'],bgOp:['Opacity','r',0,1,.05],blur:['Blur','r',0,20,1],radius:['Radius','r',0,30,1],padX:['Padding X','r',0,40,1],padY:['Padding Y','r',0,24,1],lineBg:['Box per line','t'],
  winBg:['Window colour','c'],winOp:['Window opacity','r',0,1,.05],winPad:['Window padding','r',0,40,1],maxW:['Max width %','r',30,100,1],pos:['From bottom %','r',0,40,1],posX:['Horizontal %','r',-40,40,1],delay:['Delay (s)','r',-15,15,.1]};
 
-export const TABS={Presets:[],Text:['size','weight','color','opacity','font','italic','underline','upper','lineH','spacing','wordSp','align'],Edge:['edge','edgeColor','edgeSize','shX','shY','shBlur','stroke','strokeColor'],Box:['bg','bgOp','blur','radius','padX','padY','lineBg'],Window:['winBg','winOp','winPad','maxW'],Position:['pos','posX','delay']};
+export const TABS={Presets:[],Text:['size','weight','color','opacity','font','italic','underline','upper','lineH','spacing','wordSp','align'],Edge:['edge','edgeColor','edgeSize','shX','shY','shBlur','stroke','strokeColor'],Box:['bg','bgOp','blur','radius','padX','padY','lineBg'],Window:['winBg','winOp','winPad','maxW'],Position:['pos','posX']};
 
 export const hexa=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16},${n>>8&255},${n&255},${a})`};
 

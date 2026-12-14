@@ -23,7 +23,12 @@ Browser (React SPA, PWA) ── HTTP /api/* ───────►  Express ap
 | Subtitle tabs in the player (tracks, download) | `client/src/player/SubtitleTabs.jsx`, `SubtitlePanel.jsx` |
 | Watch Together UI | `client/src/player/PartyPanel.jsx` (+ party handling inside `Player.jsx`) |
 | Watch Together rules (visibility, kick, permissions) | `server/src/realtime/parties.js` |
-| Movie page sections | `client/src/pages/Title.jsx`, `components/WhereToWatch.jsx`, `Lightbox.jsx`, `TrailerModal.jsx` |
+| Watch Together sync (host is the clock, drift banner, Sync / Ask-host / Go-to-their-time) | `server/src/realtime/parties.js` (`ctl`, `tick`, `pos`, `syncreq`) + `Player.jsx` (`hostT`, `drift`, `syncNow`, `askHost`) + `PartyPanel.jsx` |
+| No sound in some MKV/MP4 (AC3 / E-AC3 / DTS / TrueHD audio) → "Fixed audio" mode: video copied, audio → AAC | `server/src/lib/embeddedSubs.js` (`probeFile` sets `ax`, `dur`), `server/src/lib/transcode.js` (`c=1`), `client/src/lib/constants.js` (`QFIX`), `Player.jsx` (auto-select + silent-video fallback) |
+| Seek bar (click or drag) + keeping Fixed-audio streams in sync after seeking (`-noaccurate_seek`, `/api/kf/:id` keyframe lookup) | `Player.jsx` (`snap`, `switchQ`, seek bar), `server/src/lib/transcode.js` (`keyframeBefore`), `server/src/routes/media.js` |
+| Audio boost (gain up to 300 %, key `B`) | `client/src/player/Player.jsx` (`setBoost`) |
+| TV series (scanning `Series/Season/Episode`, series page, episode cards) | `server/src/lib/library.js` (`episodeInfo`, `scanLibraries`), `server/src/lib/tmdb.js` (`fetchSeriesMetadata`, `fetchSeason`), `client/src/lib/series.js`, `client/src/pages/Title.jsx`, `client/src/components/rows/EpisodeCard.jsx` + `SeasonRow.jsx` |
+| Movie page sections | `client/src/pages/Title.jsx`, `components/Lightbox.jsx`, `TrailerModal.jsx`, `ListMenu.jsx` |
 | My List categories | `client/src/lib/constants.js` (`CATS`) **and** `server/src/routes/profiles.js` (`LIST_CATEGORIES`) |
 | Request flow (voting, statuses, Uploaded tab) | `client/src/pages/Requests.jsx`, `server/src/routes/requests.js`, `server/src/lib/library.js` (`markUploaded`) |
 | Admin panel sections | `client/src/pages/admin/*` (one component per section) + `server/src/routes/admin/*` |
@@ -34,7 +39,10 @@ Browser (React SPA, PWA) ── HTTP /api/* ───────►  Express ap
 | LAN-only / remote access | `server/src/middleware/network.js` |
 | Content-Security-Policy / external hosts | `server/src/middleware/security.js` |
 | Library scanning, subtitle discovery | `server/src/lib/library.js` |
-| TMDB metadata, artwork sizes, "where to watch" data | `server/src/lib/tmdb.js` |
+| TMDB metadata and artwork sizes | `server/src/lib/tmdb.js` |
+| Embedded subtitles (MKV/MP4 tracks), probe + extract | `server/src/lib/embeddedSubs.js` (used by `lib/library.js` and `routes/media.js`) |
+| Subtitle sync (delay/advance) | `client/src/player/SubtitleTabs.jsx` (`SubSync`) + `changeDelay` in `Player.jsx` |
+| Footer / credits | `client/src/components/Footer.jsx` |
 | Streaming, transcoding, hardware encoders | `server/src/routes/media.js` (`/stream`), `server/src/lib/transcode.js` |
 | Activity log events | `server/src/lib/activity.js` (`L(req,'type','detail')`) + colours in `client/src/lib/constants.js` (`LC`) |
 | Avatars (DiceBear styles) | `client/src/lib/avatars.js` **and** `server/src/lib/avatars.js` |
@@ -54,7 +62,7 @@ Browser (React SPA, PWA) ── HTTP /api/* ───────►  Express ap
 | `profile_data` | profile id | `{lists{mediaId:{cat,at}}, pos{mediaId:{t,d,at}}, prefs{pref,sub}}` |
 | `requests` | request id | `{title, note, user, status, votes[profileId], poster, backdrop, year, tmdb, mediaId?, doneAt?}` |
 | `settings` | `admin` / `public` | admin: `{secret, cfg{remote,region,hw,logDays}, libs[]}`; public: `{theme{mode,xmas}}` |
-| `media` | media id | scanned movie/music entry + TMDB metadata (cast, gallery, watch providers…) |
+| `media` | media id | scanned movie/music entry + TMDB metadata (cast, gallery…) |
 | `logs` | autoincrement | real columns: `t, type, who, profile, detail, ip, ua` (indexed) |
 
 ## Client (`client/src`)

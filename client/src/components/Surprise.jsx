@@ -7,7 +7,7 @@ import { A } from '../lib/api';
 import { bP, bS } from '../lib/classes';
 import { useC } from '../lib/context';
 
-export function Surprise({onClose}){const{media,play}=useC(),pool=media.filter(m=>m.type==='video'),[spin,setSpin]=useState(0),[i,setI]=useState(0),[done,setDone]=useState(false),pk=useRef();
+export function Surprise({onClose}){const{media,play}=useC(),pool=media.filter(m=>(m.type==='video'&&!m.ep)||m.type==='series'),[spin,setSpin]=useState(0),[i,setI]=useState(0),[done,setDone]=useState(false),pk=useRef();
  useEffect(()=>{setDone(false);pk.current=pool[~~(Math.random()*pool.length)];let n=0,t;const step=()=>{n++;setI(~~(Math.random()*pool.length));if(n>20){setDone(true);return}t=setTimeout(step,60+n*14)};step();return()=>clearTimeout(t)},[spin]);
  const m=done?pk.current:pool[i];if(!m)return null;
  return<div className="fixed inset-0 z-[300] grid place-items-center bg-black/85 p-4 animate-[fade_.2s_ease]" onClick={onClose}><div className="grid max-w-sm justify-items-center gap-5 text-center text-white" onClick={e=>e.stopPropagation()}>

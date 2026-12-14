@@ -2,6 +2,7 @@
  * App root: loads user/media/prefs, applies theme + season, provides the context and renders the current page. To add a page: create it in pages/, then add a route in `page` below (and a Nav item in components/Nav.jsx).
  */
 import { useState, useEffect } from 'react';
+import { Footer } from './components/Footer';
 import { Fx } from './components/Fx';
 import { Nav } from './components/Nav';
 import { Surprise } from './components/Surprise';
@@ -10,6 +11,7 @@ import { api, bump, tok } from './lib/api';
 import { C } from './lib/context';
 import { useHash, useLS, useSpatialNav } from './lib/hooks';
 import { seasonOf } from './lib/seasons';
+import { nextEpisode } from './lib/series';
 import { DEF } from './lib/subtitles';
 import { Auth } from './pages/Auth';
 import { Gate } from './pages/Gate';
@@ -34,8 +36,8 @@ export default function App(){
  useEffect(()=>{fetch('/api/setup').then(r=>r.json()).then(j=>{setSetup(j.needed);if(!j.needed)tok()?boot():setMe(false)}).catch(e=>setErr('Cannot reach the server ('+e.message+'). Open the address printed by the server, e.g. http://localhost:4000'))},[]);
  if(setup===null||me===null)return<><TopBar/><div className="grid min-h-screen place-content-center bg-bg p-8 text-center text-mut">{err}</div></>;
  if(setup||!me)return<><TopBar/><Auth setup={setup} done={()=>{setSetup(false);boot()}}/></>;
- const pick=p=>{localStorage.pf=p.id;sessionStorage.ok=1;setGate(false);loadState();api('/activity',{method:'POST',body:{type:'profile'},quiet:1}).catch(()=>{})},like=id=>api('/like/'+id,{method:'POST'}).then(setSt),setCat=(id,cat)=>api('/list/'+id,{method:'POST',body:{cat}}).then(setSt),playFn=(id,o)=>{setJoin(typeof o==='string'?o:null);setCreateV(o&&o.create||null);setPlay(id)};
+ const pick=p=>{localStorage.pf=p.id;sessionStorage.ok=1;setGate(false);loadState();api('/activity',{method:'POST',body:{type:'profile'},quiet:1}).catch(()=>{})},like=id=>api('/like/'+id,{method:'POST'}).then(setSt),setCat=(id,cat)=>api('/list/'+id,{method:'POST',body:{cat}}).then(setSt),playFn=(id,o)=>{if(media.find(x=>x.id===id)?.type==='series')id=nextEpisode(media,st,id)?.id||id;setJoin(typeof o==='string'?o:null);setCreateV(o&&o.create||null);setPlay(id)};
  const page=route==='/'?<Home/>:route.startsWith('/title/')?<Title id={route.slice(7)}/>:route==='/search'?<Search/>:route==='/mylist'?<MyList/>:route==='/requests'?<Requests/>:route==='/settings'?<Settings/>:route==='/admin'&&me.role==='admin'?<AdminPage/>:<Home/>;
  return<C.Provider value={{me,media,loaded,st,setSt,like,setCat,play:playFn,pref,setPref,sub,setSub,reload,refresh,setGate}}><TopBar/>{!playId&&<Fx {...seasonOf(me.theme)}/>}
-  {gate?<Gate key={String(gate)} pick={pick} edit0={gate==='edit'}/>:<><Nav route={route} onSurprise={()=>setSur(true)}/><main key={route} className="animate-[fade_.3s_ease]">{page}</main></>}
+  {gate?<Gate key={String(gate)} pick={pick} edit0={gate==='edit'}/>:<><Nav route={route} onSurprise={()=>setSur(true)}/><main key={route} className="animate-[fade_.3s_ease]">{page}<Footer/></main></>}
   {sur&&<Surprise onClose={()=>setSur(false)}/>}{playId&&<Player key={playId+(joinId||'')+(createV||'')} id={playId} join={joinId} create={createV} onClose={()=>{setPlay(null);setJoin(null);setCreateV(null)}}/>}</C.Provider>}

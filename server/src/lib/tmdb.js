@@ -59,18 +59,12 @@ export async function fetchMetadata(title, year, key, moviePath) {
       const g = await saveImage(IMG + 'w780' + b.file_path, dir, `${key}.gallery-${i}.jpg`);
       if (g) gallery.push(g);
     }
-    // "Where to watch": compact { REGION: { link, flatrate:[[name,logo]], rent, buy, free, ads } }
-    const providers = await tmdb(`/movie/${x.id}/watch/providers`);
-    const watch = {};
-    for (const [region, v] of Object.entries(providers.results || {})) {
-      watch[region] = { link: v.link, ...Object.fromEntries(['flatrate', 'free', 'ads', 'rent', 'buy'].filter((k) => v[k]?.length).map((k) => [k, v[k].map((z) => [z.provider_name, z.logo_path])])) };
-    }
     const result = {
       tmdb: x.id, title: x.title, year: (x.release_date || '').slice(0, 4), tagline: x.tagline, overview: x.overview,
       rating: x.vote_average, votes: x.vote_count, pop: x.popularity, runtime: x.runtime, lang: x.original_language, cert,
       genres: (x.genres || []).map((g) => g.name), trailer: trailer?.key,
       director: x.credits?.crew?.find((c) => c.job === 'Director')?.name,
-      cast, gallery, watch,
+      cast, gallery,
       // Right-sized variants: poster w500 (movie page) + w342 (grids); backdrop w1280 (hero) + w780 (cards)
       poster: x.poster_path ? await saveImage(IMG + 'w500' + x.poster_path, dir, key + '.poster.jpg') : null,
       pthumb: x.poster_path ? await saveImage(IMG + 'w342' + x.poster_path, dir, key + '.pthumb.jpg') : null,
@@ -79,6 +73,71 @@ export async function fetchMetadata(title, year, key, moviePath) {
     };
     fs.writeFileSync(cacheFile, JSON.stringify(result));
     return result;
+  } catch { return {}; }
+}
+
+/**
+ * TV show metadata + artwork. Same layout as movies; files live in <series folder>/.snugstream/ (key = slug of the folder name).
+ * `dir` is the art folder (see artDir). Returns {} when TMDB has no good match or no key is configured.
+ */
+export async function fetchSeriesMetadata(title, year, key, dir) {
+  if (!env.TMDB_KEY) return {};
+  const cacheFile = path.join(dir, `${key}.meta2.json`);
+  if (fs.existsSync(cacheFile)) { try { return JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { /* refetch */ } }
+  try {
+    const found = await tmdb(`/search/tv?include_adult=false&query=${encodeURIComponent(title)}${year ? `&first_air_date_year=${year}` : ''}`);
+    const best = (found.results || [])
+      .map((r) => ({ r, s: sim(title, r.name) + (year && r.first_air_date?.startsWith(year) ? 0.2 : 0) + Math.min(r.popularity || 0, 100) / 1e4 }))
+      .sort((a, b) => b.s - a.s)[0];
+    if (!best || best.s < 0.5) return {};
+
+    const x = await tmdb(`/tv/${best.r.id}?append_to_response=videos,credits,images,content_ratings&include_image_language=en,null&include_video_language=en`);
+    const trailer = x.videos?.results?.find((v) => v.site === 'YouTube' && v.type === 'Trailer') || x.videos?.results?.find((v) => v.site === 'YouTube');
+    const cast = [];
+    for (const c of (x.credits?.cast || []).slice(0, 12)) {
+      cast.push({ n: c.name, c: c.character, p: c.profile_path ? await saveImage(IMG + 'w185' + c.profile_path, dir, `${key}.cast-${c.id}.jpg`) : null });
+    }
+    const gallery = [];
+    for (const [i, b] of (x.images?.backdrops || []).slice(0, 8).entries()) {
+      const g = await saveImage(IMG + 'w780' + b.file_path, dir, `${key}.gallery-${i}.jpg`);
+      if (g) gallery.push(g);
+    }
+    const result = {
+      tmdb: x.id, title: x.name, year: (x.first_air_date || '').slice(0, 4), tagline: x.tagline, overview: x.overview,
+      rating: x.vote_average, votes: x.vote_count, pop: x.popularity, runtime: x.episode_run_time?.[0] || 0, lang: x.original_language,
+      cert: x.content_ratings?.results?.find((r) => r.iso_3166_1 === 'US')?.rating,
+      genres: (x.genres || []).map((g) => g.name), trailer: trailer?.key, director: (x.created_by || []).map((c) => c.name).join(', ') || undefined,
+      cast, gallery,
+      poster: x.poster_path ? await saveImage(IMG + 'w500' + x.poster_path, dir, key + '.poster.jpg') : null,
+      pthumb: x.poster_path ? await saveImage(IMG + 'w342' + x.poster_path, dir, key + '.pthumb.jpg') : null,
+      backdrop: x.backdrop_path ? await saveImage(IMG + 'w1280' + x.backdrop_path, dir, key + '.backdrop.jpg') : null,
+      thumb: x.backdrop_path ? await saveImage(IMG + 'w780' + x.backdrop_path, dir, key + '.thumb.jpg') : null,
+    };
+    fs.writeFileSync(cacheFile, JSON.stringify(result));
+    return result;
+  } catch { return {}; }
+}
+
+/**
+ * One season of a TV show: { [episodeNumber]: { title, overview, runtime, air, rating, still } }. Stills are saved next to the
+ * show's artwork as <key>.s<season>e<ep>.jpg. Cached in <key>.s<season>.json, so TMDB is only asked once per season.
+ */
+export async function fetchSeason(tvId, season, key, dir) {
+  if (!env.TMDB_KEY || !tvId) return {};
+  const cacheFile = path.join(dir, `${key}.s${season}.json`);
+  if (fs.existsSync(cacheFile)) { try { return JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { /* refetch */ } }
+  try {
+    const j = await tmdb(`/tv/${tvId}/season/${season}`);
+    if (!j.episodes) return {};
+    const out = {};
+    await Promise.all(j.episodes.map(async (e) => {
+      out[e.episode_number] = {
+        title: e.name, overview: e.overview, runtime: e.runtime || 0, air: e.air_date, rating: e.vote_average,
+        still: e.still_path ? await saveImage(IMG + 'original' + e.still_path, dir, `${key}.s${season}e${e.episode_number}.jpg`) : null,
+      };
+    }));
+    fs.writeFileSync(cacheFile, JSON.stringify(out));
+    return out;
   } catch { return {}; }
 }
 

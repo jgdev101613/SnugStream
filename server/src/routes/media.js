@@ -5,14 +5,16 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { pipeline } from 'stream';
 import { db, save } from '../db/store.js';
 import { DATA_DIR, env } from '../config.js';
 import { auth } from '../middleware/auth.js';
 import { bad } from '../lib/util.js';
 import { L } from '../lib/activity.js';
 import { findMedia, mediaDetail, mediaList, invalidateMedia } from '../lib/mediaView.js';
-import { subtitlesOf } from '../lib/library.js';
-import { streamTranscode } from '../lib/transcode.js';
+import { subsFor } from '../lib/library.js';
+import { extractEmbedded } from '../lib/embeddedSubs.js';
+import { keyframeBefore, streamTranscode } from '../lib/transcode.js';
 
 const r = Router();
 
@@ -29,7 +31,7 @@ r.get('/art/:id/:file', auth, (req, res) => {
   const m = findMedia(req.params.id);
   if (!m) return res.sendStatus(404);
   const file = path.basename(req.params.file);
-  for (const dir of [path.join(path.dirname(m.path), '.snugstream'), path.join(DATA_DIR, 'art')]) {
+  for (const dir of [m.adir, path.join(m.type === 'series' ? m.path : path.dirname(m.path), '.snugstream'), path.join(DATA_DIR, 'art')].filter(Boolean)) {
     const p = path.join(dir, file);
     if (fs.existsSync(p)) return res.set('Cache-Control', 'private, max-age=2592000, immutable').sendFile(p, { dotfiles: 'allow' });
   }
@@ -37,33 +39,49 @@ r.get('/art/:id/:file', auth, (req, res) => {
 });
 
 /** Direct play with HTTP range support, or live transcode when ?h= is present. */
+/** Where would a "fixed audio" stream starting at ?t= really begin? (the keyframe at or before t). The player uses it so the clock is exact. */
+r.get('/kf/:id', auth, async (req, res) => {
+  const m = findMedia(req.params.id);
+  if (!m || m.type !== 'video' || !req.user.perms.play) return res.sendStatus(404);
+  const t = Math.max(0, +req.query.t || 0);
+  res.json({ t: t > 0 ? await keyframeBefore(m.path, t) : 0 });
+});
+
 r.get('/stream/:id', auth, (req, res) => {
   const m = findMedia(req.params.id);
-  if (!m || !req.user.perms.play) return res.sendStatus(404);
+  if (!m || m.type === 'series' || !req.user.perms.play) return res.sendStatus(404); // a series has no file of its own, only its episodes do
   if (req.query.h && m.type === 'video') return streamTranscode(m, req.query, res);
 
   const stat = fs.statSync(m.path);
   const type = MIME[path.extname(m.path).slice(1).toLowerCase()] || 'application/octet-stream';
   const range = req.headers.range;
+  // 1 MB read chunks (default is 64 KB) = far fewer reads per second on big files; pipeline() destroys the file stream when
+  // the viewer seeks or disconnects. Before, every seek left an orphan reader streaming the rest of the file in the
+  // background, which steals disk + bandwidth from the stream that is actually playing (a cause of buffering).
+  const send = (opts) => { res.socket?.setNoDelay?.(true); pipeline(fs.createReadStream(m.path, { ...opts, highWaterMark: 1 << 20 }), res, () => {}); };
   if (!range) {
     res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': type, 'Accept-Ranges': 'bytes' });
-    return fs.createReadStream(m.path).pipe(res);
+    return send({});
   }
   const [a, b] = range.replace(/bytes=/, '').split('-');
   const start = +a || 0;
   const end = b ? Math.min(+b, stat.size - 1) : stat.size - 1;
-  if (start >= stat.size) return res.sendStatus(416);
+  if (start >= stat.size || end < start) return res.sendStatus(416);
   res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': type });
-  fs.createReadStream(m.path, { start, end }).pipe(res);
+  send({ start, end });
 });
 
 /* ------------------------------------ subtitles ------------------------------------ */
 
 /** Serve a subtitle file as WebVTT (SRT is converted on the fly). */
-r.get('/sub/:id/:i', auth, (req, res) => {
+r.get('/sub/:id/:i', auth, async (req, res) => {
   const m = findMedia(req.params.id);
   const sub = m?.subs[+req.params.i];
   if (!sub || !req.user.perms.subs) return res.sendStatus(404);
+  if (sub.embedded) { // track inside the video file: extract once to WebVTT (cached)
+    try { return res.type('text/vtt').set('Cache-Control', 'private, max-age=3600').sendFile(await extractEmbedded(m, sub), { dotfiles: 'allow' }); }
+    catch (e) { return bad(res, e.message, 500); }
+  }
   let text = fs.readFileSync(sub.file, 'utf8').replace(/^\uFEFF/, '').replace(/\r/g, '');
   if (!text.startsWith('WEBVTT')) text = 'WEBVTT\n\n' + text.replace(/(\d+:\d+:\d+),(\d+)/g, '$1.$2');
   res.type('text/vtt').set('Cache-Control', 'private, max-age=3600').send(text);
@@ -98,7 +116,7 @@ r.post('/media/:id/subs/download', auth, async (req, res) => {
     const d = await (await fetch('https://api.opensubtitles.com/api/v1/download', { method: 'POST', headers: osHeaders(), body: JSON.stringify({ file_id: fileId }) })).json();
     if (!d.link) return bad(res, d.message || 'Quota reached', 429);
     fs.writeFileSync(m.path.replace(/\.[^.]+$/, `.${lang}-${fileId}.srt`), await (await fetch(d.link)).text());
-    m.subs = subtitlesOf(m.path);
+    m.subs = subsFor(m);
     invalidateMedia(); save();
     res.json({ ok: 1 });
   } catch { bad(res, 'Offline or download failed', 502); }
@@ -109,8 +127,9 @@ r.delete('/media/:id/subs/:i', auth, (req, res) => {
   const m = findMedia(req.params.id);
   const sub = m?.subs[+req.params.i];
   if (!sub || !req.user.perms.subs) return res.sendStatus(403);
+  if (sub.embedded) return bad(res, "Embedded subtitles can't be deleted");
   try { fs.unlinkSync(sub.file); } catch { return bad(res, 'Could not delete (read-only?)', 500); }
-  m.subs = subtitlesOf(m.path);
+  m.subs = subsFor(m);
   invalidateMedia(); L(req, 'sub_deleted', `${m.title} · ${sub.label}`); save();
   res.json({ ok: 1 });
 });

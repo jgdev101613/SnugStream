@@ -4,8 +4,11 @@
  * Rooms live in memory (a server restart ends them).
  *  - vis 'private' → only profiles of the SAME account can see/join; 'public' → any profile on the server.
  *  - The creator is the host: can kick, change visibility and set per-member permissions {play, seek}.
- *  - Client → server messages: create, join, ctl, tick, react, kick, perm, vis
- *  - Server → client messages: room, state, ctl, tick, react, denied, kicked, closed
+ *    New members start with NO permissions (view only) until the host grants them.
+ *  - The HOST's clock is the source of truth. A guest's play/pause never moves the host's position; guests that drift
+ *    get an indicator + Sync button on their side and can send the host a "match me" request (syncreq).
+ *  - Client → server messages: create, join, ctl, tick, react, kick, perm, vis, pos (guest position report), syncreq
+ *  - Server → client messages: room, state, ctl, tick, react, denied, kicked, closed, peer (to host), syncreq (to host)
  */
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
@@ -17,7 +20,7 @@ import { ipOf } from '../lib/util.js';
 import { log } from '../lib/activity.js';
 
 const rooms = new Map();
-const DEFAULT_PERM = { play: true, seek: true };
+const DEFAULT_PERM = { play: false, seek: false }; // joiners can only watch until the host allows more
 
 const members = (room) => [...room.sockets].map((w) => ({
   id: w.me.profile.id, name: w.me.profile.name, style: w.me.profile.style, seed: w.me.profile.seed,
@@ -43,6 +46,7 @@ export function attachParties(server) {
       const user = db.users.find((u) => u.id === id);
       const profile = user?.profiles.find((p) => p.id === url.searchParams.get('p'));
       if (!profile) return socket.destroy();
+      socket.setNoDelay(true); // small sync messages must not wait for Nagle's algorithm
       wss.handleUpgrade(req, socket, head, (ws) => { ws.me = { user, profile, ip: ipOf(req), ua: req.headers['user-agent'] }; wss.emit('connection', ws); });
     } catch { socket.destroy(); }
   });
@@ -89,12 +93,23 @@ export function attachParties(server) {
       } else if (!room) {
         return;
       } else if (d.type === 'ctl') {
-        if (!allowed(d.action)) { send(ws, { type: 'denied', action: d.action }); return void send(ws, { type: 'state', t: now(), playing: room.state.playing }); }
-        room.state = { playing: d.action === 'play' ? true : d.action === 'pause' ? false : room.state.playing, t: +d.t || 0, at: Date.now() };
-        broadcast({ type: 'ctl', action: d.action, t: +d.t || 0, by: ws.me.profile.name }, ws);
+        if (!allowed(d.action)) { send(ws, { type: 'denied', action: d.action }); return void send(ws, { type: 'state', t: now(), playing: room.state.playing, revert: true }); }
+        // Host-authoritative: a guest's play/pause keeps the room on the host's timeline (their own position is ignored).
+        // Only an explicit seek moves the timeline, and only if the host allowed seeking.
+        const t = isHost() || d.action === 'seek' ? +d.t || 0 : now();
+        room.state = { playing: d.action === 'play' ? true : d.action === 'pause' ? false : room.state.playing, t, at: Date.now() };
+        broadcast({ type: 'ctl', action: d.action, t, by: ws.me.profile.name, from: isHost() ? 'host' : 'guest' }, ws);
       } else if (d.type === 'tick' && isHost()) {
         room.state = { playing: !!d.playing, t: +d.t || 0, at: Date.now() };
         broadcast({ type: 'tick', t: +d.t || 0, playing: !!d.playing }, ws);
+      } else if (d.type === 'pos' && !isHost()) {
+        // A guest reports where they are (and whether they're buffering) so the host can see who is behind.
+        send(room.host, { type: 'peer', id: ws.me.profile.id, t: +d.t || 0, buf: !!d.buf, pl: !!d.pl });
+      } else if (d.type === 'syncreq' && !isHost()) {
+        // "Please match my time": delivered to the host only, at most once every 5 s per guest.
+        if (Date.now() - (ws.lastReq || 0) < 5000) return;
+        ws.lastReq = Date.now();
+        send(room.host, { type: 'syncreq', id: ws.me.profile.id, name: ws.me.profile.name, t: +d.t || 0 });
       } else if (d.type === 'react' && ['❤️', '😂', '😮', '👏', '🔥', '😢'].includes(d.emoji)) {
         room.sockets.forEach((w) => send(w, { type: 'react', emoji: d.emoji, by: ws.me.profile.name }));
       } else if (d.type === 'kick' && isHost()) {
