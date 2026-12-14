@@ -6,6 +6,7 @@
  * To add an encoder: add an entry to ENCODERS (it returns input flags, a video filter and encoder flags).
  */
 import { execFile, spawn } from 'child_process';
+import path from 'path';
 import { env } from '../config.js';
 import { db } from '../db/store.js';
 
@@ -65,35 +66,50 @@ export const keyframeBefore = (file, t) => new Promise((resolve) => {
  *  - else: full re-encode at the requested height/bitrate (quality switching).
  */
 export function streamTranscode(movie, query, res) {
-  const height = Math.min(2160, +query.h || 720);
-  const kbps = Math.min(40000, +query.b || 4000);
+  const copyMode = !!query.c;
+  // In copy mode `h` is only a flag, so if the video can't be copied the fallback re-encode uses a sensible 1080p / 8 Mbps.
+  const height = copyMode ? 1080 : Math.min(2160, +query.h || 720);
+  const kbps = copyMode ? 8000 : Math.min(40000, +query.b || 4000);
   const start = Math.max(0, +query.ss || 0);
   const out = ['-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1'];
   res.writeHead(200, { 'Content-Type': 'video/mp4' });
+  let current = null;
+  res.on('close', () => current?.kill('SIGKILL'));
+
   const run = (name) => {
     const copy = name === 'copy';
     let args;
     if (copy) {
-      // -noaccurate_seek: a copied video can only start on a keyframe, so the audio must start there too. Without it ffmpeg trims the
-      // audio to the exact -ss time but starts the video at the earlier keyframe → audio ahead/behind by up to a whole GOP after every seek.
-      args = ['-v', 'error', '-ss', String(start), '-noaccurate_seek', '-i', movie.path, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
-        '-avoid_negative_ts', 'make_zero', ...out];
+      // -noaccurate_seek: a copied video can only start on a keyframe, so the audio must start there too. Without it ffmpeg trims
+      // the audio to the exact -ss time but starts the video at the earlier keyframe, so the audio ends up ahead of / behind the picture.
+      // +0.02 s: the client passes the keyframe's own time; this margin keeps ffmpeg from landing on the keyframe before it.
+      // (When starting from 0 there is no -ss at all.)
+      args = ['-v', 'error', ...(start > 0 ? ['-ss', (start + 0.02).toFixed(3), '-noaccurate_seek'] : []), '-i', movie.path,
+        '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-avoid_negative_ts', 'make_zero', ...out];
     } else {
       const e = ENCODERS[name](height, kbps);
       args = ['-v', 'error', ...e.dev, ...(name === 'libx264' ? [] : ['-hwaccel', 'auto']), '-ss', String(start), '-i', movie.path,
         '-vf', e.vf, ...e.v, '-g', '48', '-c:a', 'aac', '-b:a', '160k', ...out];
     }
-    let sent = false;
+    let sent = false, failed = false, err = '';
     const ff = spawn('ffmpeg', args);
-    ff.stdout.once('data', () => { sent = true; });
+    current = ff;
+    const next = () => { // this attempt produced nothing: try the next one, ending with a plain software encode
+      if (failed) return; failed = true;
+      console.error(`[stream] ffmpeg (${name}) produced no video for ${path.basename(movie.path)}: ${err.trim().split('\n').slice(-3).join(' | ') || 'no output'}`);
+      if (res.writableEnded || res.destroyed) return;
+      if (copy) run(activeEncoder()); else if (name !== 'libx264') run('libx264'); else res.end();
+    };
+    // Copy mode has to hand over its first data quickly; if ffmpeg stalls, fall back instead of leaving the player loading forever.
+    const watchdog = copy ? setTimeout(() => { if (!sent) { ff.kill('SIGKILL'); next(); } }, 15000) : null;
+    ff.stdout.once('data', () => { sent = true; clearTimeout(watchdog); });
     ff.stdout.pipe(res, { end: false });
-    ff.on('error', () => res.end());
+    ff.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
+    ff.on('error', () => { clearTimeout(watchdog); next(); });
     ff.on('close', (code) => {
-      if (!sent && code !== 0 && copy) run(activeEncoder()); // can't copy this video into MP4 → re-encode it
-      else if (!sent && code !== 0 && name !== 'libx264') run('libx264');
-      else res.end();
+      clearTimeout(watchdog);
+      if (!sent) next(); else if (current === ff) res.end();
     });
-    res.on('close', () => ff.kill('SIGKILL'));
   };
-  run(query.c ? 'copy' : activeEncoder());
+  run(copyMode ? 'copy' : activeEncoder());
 }

@@ -38,7 +38,6 @@ r.get('/art/:id/:file', auth, (req, res) => {
   res.sendStatus(404);
 });
 
-/** Direct play with HTTP range support, or live transcode when ?h= is present. */
 /** Where would a "fixed audio" stream starting at ?t= really begin? (the keyframe at or before t). The player uses it so the clock is exact. */
 r.get('/kf/:id', auth, async (req, res) => {
   const m = findMedia(req.params.id);
@@ -47,6 +46,7 @@ r.get('/kf/:id', auth, async (req, res) => {
   res.json({ t: t > 0 ? await keyframeBefore(m.path, t) : 0 });
 });
 
+/** Direct play with HTTP range support, or live transcode when ?h= is present. */
 r.get('/stream/:id', auth, (req, res) => {
   const m = findMedia(req.params.id);
   if (!m || m.type === 'series' || !req.user.perms.play) return res.sendStatus(404); // a series has no file of its own, only its episodes do
